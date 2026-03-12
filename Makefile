@@ -1,4 +1,4 @@
-.PHONY: build build-adapters build-all test test-contract test-integration test-all lint clean dev sim-up sim-down sim-logs
+.PHONY: build build-simulator build-adapters build-all test test-contract test-integration test-bench test-mcp test-all lint clean dev sim-up sim-down sim-logs
 
 # Build
 build:
@@ -9,22 +9,29 @@ build-simulator:
 	go build -o bin/edgeagent-simulator ./cmd/simulator/
 
 build-adapters:
-	@echo "Adapter binaries are built separately per adapter"
-	@echo "  go build -o adapters/mqtt/edgeagent-adapter-mqtt ./adapters/mqtt/"
+	go build -o adapters/mqtt/edgeagent-adapter-mqtt ./adapters/mqtt/
+	go build -o adapters/gpio/edgeagent-adapter-gpio ./adapters/gpio/
+	go build -o adapters/rtsp/edgeagent-adapter-rtsp ./adapters/rtsp/
 
-build-all: build build-simulator
+build-all: build build-simulator build-adapters
 
 # Test
 test:
 	go test ./internal/... -race -cover -count=1
 
 test-contract: build-simulator
-	go test ./tests/contract/ -v
+	go test ./tests/contract/ -v -count=1
 
 test-integration:
-	go test ./tests/integration/ -v -timeout 120s
+	go test ./tests/integration/ -v -timeout 120s -count=1
 
-test-all: test test-contract test-integration
+test-bench:
+	go test ./tests/benchmark/ -bench=. -benchmem -count=1
+
+test-mcp:
+	go test ./tests/mcp/ -v -count=1
+
+test-all: test test-contract test-integration test-mcp
 
 # Lint
 lint:
@@ -41,12 +48,15 @@ sim-logs:
 	cd simulator && docker compose logs -f
 
 # Dev
-dev: build build-simulator
+dev: build build-simulator build-adapters
 	./bin/edgeagent --config edgeagent.yaml
 
 # Clean
 clean:
 	rm -rf bin/
+	rm -f adapters/mqtt/edgeagent-adapter-mqtt
+	rm -f adapters/gpio/edgeagent-adapter-gpio
+	rm -f adapters/rtsp/edgeagent-adapter-rtsp
 
 # Cross-compile
 build-linux-amd64:

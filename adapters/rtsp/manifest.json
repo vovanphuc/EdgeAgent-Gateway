@@ -1,0 +1,38 @@
+{
+  "name": "rtsp",
+  "version": "0.1.0",
+  "description": "RTSP camera adapter for EdgeAgent Gateway — captures frames from IP cameras via FFmpeg",
+  "author": "EdgeAgent Team",
+  "license": "Apache-2.0",
+  "supported_protocols": ["rtsp"],
+  "capabilities": {
+    "tools": ["camera.snapshot"],
+    "resources": ["camera://{id}/latest-frame"],
+    "events": ["status_change"]
+  },
+  "required_permissions": ["network"],
+  "runtime": {
+    "binary": "./edgeagent-adapter-rtsp",
+    "args": [],
+    "env": {}
+  },
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "cameras": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": { "type": "string" },
+            "url": { "type": "string" },
+            "username": { "type": "string" },
+            "password": { "type": "string" }
+          },
+          "required": ["name", "url"]
+        }
+      }
+    },
+    "required": ["cameras"]
+  }
+}

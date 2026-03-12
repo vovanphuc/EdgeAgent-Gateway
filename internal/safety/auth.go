@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/golang-jwt/jwt/v5"
+
 	"github.com/edgeagent/gateway/internal/domain"
 )
 
@@ -15,7 +17,7 @@ type AuthProvider interface {
 	Validate(ctx context.Context, token string) (*domain.CallerInfo, error)
 }
 
-// JWTProvider validates JWT tokens.
+// JWTProvider validates JWT tokens using HMAC-SHA256.
 type JWTProvider struct {
 	secret     []byte
 	issuer     string
@@ -31,18 +33,72 @@ func NewJWTProvider(secret string, issuer string, expiration time.Duration) *JWT
 	}
 }
 
-// Validate checks a JWT token and returns caller info.
-// TODO: implement full JWT validation with a proper library at integration time.
-func (j *JWTProvider) Validate(ctx context.Context, token string) (*domain.CallerInfo, error) {
-	if token == "" {
+// edgeagentClaims defines the JWT claims for EdgeAgent tokens.
+type edgeagentClaims struct {
+	jwt.RegisteredClaims
+	Role string `json:"role"`
+}
+
+// Validate parses and validates a JWT token, returning caller info.
+func (j *JWTProvider) Validate(ctx context.Context, tokenString string) (*domain.CallerInfo, error) {
+	if tokenString == "" {
 		return nil, domain.ErrAuthInvalid
 	}
-	// Placeholder: real JWT parsing to be added
+
+	token, err := jwt.ParseWithClaims(tokenString, &edgeagentClaims{}, func(t *jwt.Token) (interface{}, error) {
+		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
+			return nil, fmt.Errorf("unexpected signing method: %v", t.Header["alg"])
+		}
+		return j.secret, nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", domain.ErrAuthInvalid, err)
+	}
+
+	claims, ok := token.Claims.(*edgeagentClaims)
+	if !ok || !token.Valid {
+		return nil, domain.ErrAuthInvalid
+	}
+
+	if j.issuer != "" {
+		iss, _ := claims.GetIssuer()
+		if iss != j.issuer {
+			return nil, fmt.Errorf("%w: invalid issuer", domain.ErrAuthInvalid)
+		}
+	}
+
+	sub, _ := claims.GetSubject()
+	if sub == "" {
+		sub = "unknown"
+	}
+
+	role := claims.Role
+	if role == "" {
+		role = "viewer"
+	}
+
 	return &domain.CallerInfo{
-		Identity: "jwt-user",
-		Role:     "operator",
+		Identity: sub,
+		Role:     role,
 		Source:   "http",
 	}, nil
+}
+
+// GenerateToken creates a new JWT token for a subject with a given role.
+func (j *JWTProvider) GenerateToken(subject, role string) (string, error) {
+	now := time.Now()
+	claims := edgeagentClaims{
+		RegisteredClaims: jwt.RegisteredClaims{
+			Subject:   subject,
+			Issuer:    j.issuer,
+			IssuedAt:  jwt.NewNumericDate(now),
+			ExpiresAt: jwt.NewNumericDate(now.Add(j.expiration)),
+		},
+		Role: role,
+	}
+
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	return token.SignedString(j.secret)
 }
 
 // APIKeyProvider validates API keys.

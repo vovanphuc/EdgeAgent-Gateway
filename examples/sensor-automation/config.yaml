@@ -1,0 +1,73 @@
+# Sensor Automation Example Config
+# Reads temperature via MQTT, controls fan relay via GPIO
+
+gateway:
+  id: "gw-sensor-auto"
+  name: "Sensor Automation Demo"
+
+transport:
+  stdio:
+    enabled: true
+  http:
+    enabled: true
+    addr: ":8080"
+
+adapters:
+  mqtt:
+    enabled: true
+    binary: ./adapters/mqtt/edgeagent-adapter-mqtt
+    config:
+      broker: "tcp://localhost:1883"
+      topics: ["sensors/#"]
+  gpio:
+    enabled: true
+    binary: ./adapters/gpio/edgeagent-adapter-gpio
+    config:
+      pins: [17]
+
+safety:
+  auth:
+    type: "jwt"
+    secret: "demo-secret-change-in-production"
+    issuer: "edgeagent"
+    stdio_default_role: "operator"
+  policies:
+    # Admin can do anything
+    - tool_pattern: "*"
+      role: "admin"
+      effect: "allow"
+      priority: 100
+    # Operators can read sensors freely
+    - tool_pattern: "sensor.read"
+      role: "operator"
+      effect: "allow"
+      priority: 90
+    - tool_pattern: "gpio.read"
+      role: "operator"
+      effect: "allow"
+      priority: 90
+    # Relay actuation requires approval
+    - tool_pattern: "relay.set"
+      role: "operator"
+      effect: "require_approval"
+      priority: 80
+    # Device listing for everyone
+    - tool_pattern: "device.*"
+      role: "*"
+      effect: "allow"
+      priority: 70
+    # Default deny
+    - tool_pattern: "*"
+      role: "*"
+      effect: "deny"
+      priority: 0
+  approval:
+    timeout: 120
+
+audit:
+  path: "./data/sensor-auto-audit.db"
+  retention_days: 30
+
+logging:
+  level: info
+  format: text

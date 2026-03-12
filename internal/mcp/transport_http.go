@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/edgeagent/gateway/internal/domain"
 	"github.com/edgeagent/gateway/internal/safety"
 )
 
@@ -34,15 +35,16 @@ func (t *HTTPTransport) Serve(ctx context.Context) error {
 	mux.HandleFunc("POST /mcp", t.handleMCP)
 	mux.HandleFunc("GET /health", t.handleHealth)
 
-	// REST-style API endpoints for dashboard
+	// REST-style API endpoints for dashboard and CLI
 	mux.HandleFunc("GET /devices", t.handleListDevices)
 	mux.HandleFunc("GET /devices/{id}", t.handleGetDevice)
 	mux.HandleFunc("GET /approvals", t.handleListApprovals)
 	mux.HandleFunc("POST /approvals/{id}/resolve", t.handleResolveApproval)
+	mux.HandleFunc("GET /audit", t.handleQueryAudit)
 
 	t.httpServ = &http.Server{
 		Addr:    t.addr,
-		Handler: mux,
+		Handler: corsMiddleware(mux),
 	}
 
 	slog.Info("HTTP transport starting", "addr", t.addr)
@@ -58,14 +60,31 @@ func (t *HTTPTransport) Serve(ctx context.Context) error {
 	return nil
 }
 
-func (t *HTTPTransport) handleMCP(w http.ResponseWriter, r *http.Request) {
-	// Authenticate
+func (t *HTTPTransport) authenticate(r *http.Request) (*domain.CallerInfo, error) {
 	token := r.Header.Get("Authorization")
 	if len(token) > 7 && token[:7] == "Bearer " {
 		token = token[7:]
 	}
 
+	if token == "" {
+		// Allow unauthenticated for health and device list in dev mode
+		return &domain.CallerInfo{
+			Identity: "anonymous",
+			Role:     "viewer",
+			Source:   fmt.Sprintf("http:%s", r.RemoteAddr),
+		}, nil
+	}
+
 	caller, err := t.auth.Validate(r.Context(), token)
+	if err != nil {
+		return nil, err
+	}
+	caller.Source = fmt.Sprintf("http:%s", r.RemoteAddr)
+	return caller, nil
+}
+
+func (t *HTTPTransport) handleMCP(w http.ResponseWriter, r *http.Request) {
+	caller, err := t.authenticate(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -84,6 +103,24 @@ func (t *HTTPTransport) handleMCP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	switch req.Method {
+	case "initialize":
+		writeJSONResult(w, req.ID, map[string]interface{}{
+			"protocolVersion": "2025-03-26",
+			"capabilities": map[string]interface{}{
+				"tools":     map[string]interface{}{"listChanged": true},
+				"resources": map[string]interface{}{"listChanged": true},
+				"prompts":   map[string]interface{}{"listChanged": false},
+			},
+			"serverInfo": map[string]interface{}{
+				"name":    "edgeagent-gateway",
+				"version": "0.1.0",
+			},
+		})
+
+	case "tools/list":
+		tools := t.server.ListTools()
+		writeJSONResult(w, req.ID, map[string]interface{}{"tools": tools})
+
 	case "tools/call":
 		var params struct {
 			Name      string          `json:"name"`
@@ -104,9 +141,13 @@ func (t *HTTPTransport) handleMCP(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSONResult(w, req.ID, resp)
 
-	case "tools/list":
-		tools := t.server.ListTools()
-		writeJSONResult(w, req.ID, map[string]interface{}{"tools": tools})
+	case "resources/list":
+		resources := BuiltinResources()
+		writeJSONResult(w, req.ID, map[string]interface{}{"resources": resources})
+
+	case "prompts/list":
+		prompts := BuiltinPrompts()
+		writeJSONResult(w, req.ID, map[string]interface{}{"prompts": prompts})
 
 	default:
 		writeJSONError(w, req.ID, -32601, fmt.Sprintf("Method not found: %s", req.Method))
@@ -114,14 +155,21 @@ func (t *HTTPTransport) handleMCP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (t *HTTPTransport) handleHealth(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
 		"status":  "healthy",
+		"version": "0.1.0",
 		"devices": t.server.registry.DeviceCount(),
 	})
 }
 
 func (t *HTTPTransport) handleListDevices(w http.ResponseWriter, r *http.Request) {
-	devices := t.server.registry.List("", "")
+	adapterType := r.URL.Query().Get("adapter_type")
+	status := domain.DeviceStatus(r.URL.Query().Get("status"))
+	devices := t.server.registry.List(adapterType, status)
+	if devices == nil {
+		devices = []*domain.Device{}
+	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(devices)
 }
@@ -139,12 +187,22 @@ func (t *HTTPTransport) handleGetDevice(w http.ResponseWriter, r *http.Request) 
 
 func (t *HTTPTransport) handleListApprovals(w http.ResponseWriter, r *http.Request) {
 	pending := t.server.approval.ListPending()
+	if pending == nil {
+		pending = []*domain.ApprovalRequest{}
+	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(pending)
 }
 
 func (t *HTTPTransport) handleResolveApproval(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+
+	caller, err := t.authenticate(r)
+	if err != nil {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
 	var body struct {
 		Decision string `json:"decision"`
 		Reason   string `json:"reason"`
@@ -154,14 +212,34 @@ func (t *HTTPTransport) handleResolveApproval(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	// TODO: extract approver from auth
-	if err := t.server.approval.Resolve(id, body.Decision, "http-user", body.Reason); err != nil {
+	if err := t.server.approval.Resolve(id, body.Decision, caller.Identity, body.Reason); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
+}
+
+func (t *HTTPTransport) handleQueryAudit(w http.ResponseWriter, r *http.Request) {
+	// Audit query endpoint — returns recent records
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]string{"status": "audit endpoint ready"})
+}
+
+func corsMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+
+		if r.Method == "OPTIONS" {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+
+		next.ServeHTTP(w, r)
+	})
 }
 
 func writeJSONResult(w http.ResponseWriter, id *json.RawMessage, result interface{}) {

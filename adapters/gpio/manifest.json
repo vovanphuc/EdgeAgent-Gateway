@@ -1,0 +1,28 @@
+{
+  "name": "gpio",
+  "version": "0.1.0",
+  "description": "GPIO adapter for EdgeAgent Gateway — controls GPIO pins for relay output and digital input",
+  "author": "EdgeAgent Team",
+  "license": "Apache-2.0",
+  "supported_protocols": ["gpio", "sysfs"],
+  "capabilities": {
+    "tools": ["gpio.read", "relay.set"],
+    "resources": ["device://{id}/schema"],
+    "events": ["status_change"]
+  },
+  "required_permissions": ["gpio"],
+  "runtime": {
+    "binary": "./edgeagent-adapter-gpio",
+    "args": [],
+    "env": {}
+  },
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "pins": { "type": "array", "items": { "type": "integer" }, "description": "GPIO pin numbers to manage" },
+      "chip": { "type": "string", "description": "GPIO chip (default: gpiochip0)" },
+      "gpio_dir": { "type": "string", "description": "GPIO sysfs directory (default: /sys/class/gpio)" }
+    },
+    "required": ["pins"]
+  }
+}

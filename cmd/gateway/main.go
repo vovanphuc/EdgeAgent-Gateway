@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"flag"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -19,17 +20,20 @@ import (
 )
 
 func main() {
-	// 1. Load config
-	cfg := config.Defaults()
-	cfg.ResolveEnvVars()
-	if err := cfg.Validate(); err != nil {
-		slog.Error("invalid config", "error", err)
+	// Parse flags
+	configPath := flag.String("config", "edgeagent.yaml", "Path to configuration file")
+	flag.Parse()
+
+	// 1. Load config from file (falls back to defaults if file missing)
+	cfg, err := config.Load(*configPath)
+	if err != nil {
+		slog.Error("failed to load config", "path", *configPath, "error", err)
 		os.Exit(1)
 	}
 
 	// Setup structured logging
 	setupLogging(cfg.Logging)
-	slog.Info("starting EdgeAgent Gateway", "id", cfg.Gateway.ID, "name", cfg.Gateway.Name)
+	slog.Info("starting EdgeAgent Gateway", "id", cfg.Gateway.ID, "name", cfg.Gateway.Name, "config", *configPath)
 
 	// 2. Initialize audit log
 	os.MkdirAll(filepath.Dir(cfg.Audit.Path), 0755)

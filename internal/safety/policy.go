@@ -38,8 +38,9 @@ func (pe *PolicyEngine) Evaluate(action *domain.Action) (domain.Effect, *domain.
 }
 
 // matchesGlob checks if a value matches a glob pattern.
+// Empty pattern is treated as wildcard (matches everything).
 func matchesGlob(pattern, value string) bool {
-	if pattern == "*" {
+	if pattern == "" || pattern == "*" {
 		return true
 	}
 	matched, err := filepath.Match(pattern, value)

@@ -1,0 +1,34 @@
+version: "3.8"
+services:
+  mqtt-broker:
+    image: eclipse-mosquitto:2
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf
+
+  mqtt-sensors:
+    build: ./devices/mqtt-sensors
+    depends_on:
+      - mqtt-broker
+    environment:
+      BROKER: "tcp://mqtt-broker:1883"
+      SENSORS: "temp-01:temperature:20:30,humid-01:humidity:40:80"
+      INTERVAL_MS: "3000"
+
+  rtsp-camera:
+    build: ./devices/rtsp-camera
+    ports:
+      - "8554:8554"
+    volumes:
+      - ./devices/rtsp-camera/sample.mp4:/video/sample.mp4
+
+  gpio-emulator:
+    build: ./devices/gpio-emulator
+    volumes:
+      - gpio-state:/gpio
+    environment:
+      PINS: "17,18,27"
+
+volumes:
+  gpio-state:

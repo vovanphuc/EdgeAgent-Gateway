@@ -1,0 +1,67 @@
+# Camera Guardrail Example Config
+# Exposes RTSP cameras with approval gates for snapshot capture
+
+gateway:
+  id: "gw-camera-guard"
+  name: "Camera Guardrail Demo"
+
+transport:
+  stdio:
+    enabled: true
+  http:
+    enabled: true
+    addr: ":8080"
+
+adapters:
+  rtsp:
+    enabled: true
+    binary: ./adapters/rtsp/edgeagent-adapter-rtsp
+    config:
+      cameras:
+        - name: "front-door"
+          url: "rtsp://localhost:8554/stream"
+        - name: "warehouse"
+          url: "rtsp://localhost:8554/stream"
+
+safety:
+  auth:
+    type: "jwt"
+    secret: "demo-secret-change-in-production"
+    issuer: "edgeagent"
+    stdio_default_role: "operator"
+  policies:
+    # Admin full access
+    - tool_pattern: "*"
+      role: "admin"
+      effect: "allow"
+      priority: 100
+    # Camera snapshots require approval for operators
+    - tool_pattern: "camera.snapshot"
+      role: "operator"
+      effect: "require_approval"
+      priority: 80
+    # Device listing for everyone
+    - tool_pattern: "device.*"
+      role: "*"
+      effect: "allow"
+      priority: 70
+    # Viewers can only list
+    - tool_pattern: "device.list"
+      role: "viewer"
+      effect: "allow"
+      priority: 60
+    # Default deny
+    - tool_pattern: "*"
+      role: "*"
+      effect: "deny"
+      priority: 0
+  approval:
+    timeout: 180
+
+audit:
+  path: "./data/camera-guard-audit.db"
+  retention_days: 90
+
+logging:
+  level: info
+  format: text

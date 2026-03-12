@@ -5,6 +5,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
 // Config is the root configuration for EdgeAgent Gateway.
@@ -155,6 +157,32 @@ func resolveEnv(s string) string {
 		}
 	}
 	return s
+}
+
+// Load reads a YAML config file and merges it with defaults.
+// If the file does not exist, defaults are returned without error.
+func Load(path string) (*Config, error) {
+	cfg := Defaults()
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return cfg, nil
+		}
+		return nil, fmt.Errorf("read config %s: %w", path, err)
+	}
+
+	if err := yaml.Unmarshal(data, cfg); err != nil {
+		return nil, fmt.Errorf("parse config %s: %w", path, err)
+	}
+
+	cfg.ResolveEnvVars()
+
+	if err := cfg.Validate(); err != nil {
+		return nil, fmt.Errorf("validate config: %w", err)
+	}
+
+	return cfg, nil
 }
 
 // Validate checks required config fields.
