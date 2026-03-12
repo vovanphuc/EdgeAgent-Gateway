@@ -1,0 +1,55 @@
+# Binaries
+bin/
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Go
+vendor/
+
+# Data
+data/*.db
+data/*.db-journal
+data/*.db-wal
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Node.js (dashboard)
+web/dashboard/node_modules/
+web/dashboard/.next/
+web/dashboard/out/
+
+# Adapter binaries
+adapters/mqtt/edgeagent-adapter-mqtt
+adapters/gpio/edgeagent-adapter-gpio
+adapters/rtsp/edgeagent-adapter-rtsp
+
+# Test artifacts
+coverage.out
+benchmark.json
+*.test
+*.prof
+
+# Docker volumes
+simulator/devices/gpio-emulator/gpio-state/
+
+# Temporary
+tmp/
+temp/
+*.tmp
+*.log

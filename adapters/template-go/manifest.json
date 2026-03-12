@@ -1,0 +1,24 @@
+{
+  "name": "my-adapter",
+  "version": "0.1.0",
+  "description": "Template adapter for EdgeAgent Gateway",
+  "author": "Your Name",
+  "license": "Apache-2.0",
+  "supported_protocols": [],
+  "capabilities": {
+    "tools": [],
+    "resources": [],
+    "events": []
+  },
+  "required_permissions": [],
+  "runtime": {
+    "binary": "./edgeagent-adapter-myadapter",
+    "args": [],
+    "env": {}
+  },
+  "config_schema": {
+    "type": "object",
+    "properties": {},
+    "required": []
+  }
+}

@@ -1,0 +1,105 @@
+# EdgeAgent Gateway — Default Configuration
+# Docs: https://github.com/edgeagent/gateway
+
+gateway:
+  id: "gw-local-01"
+  name: "Local Gateway"
+
+transport:
+  stdio:
+    enabled: true
+  http:
+    enabled: true
+    addr: ":8080"
+    tls:
+      enabled: false
+      cert: ""
+      key: ""
+
+adapters:
+  mqtt:
+    enabled: true
+    binary: ./adapters/mqtt/edgeagent-adapter-mqtt
+    config:
+      broker: "tcp://localhost:1883"
+      topics: ["sensors/#", "devices/#"]
+  gpio:
+    enabled: false
+    binary: ./adapters/gpio/edgeagent-adapter-gpio
+    config:
+      pins: [17, 18, 27]
+  rtsp:
+    enabled: false
+    binary: ./adapters/rtsp/edgeagent-adapter-rtsp
+    config:
+      cameras: []
+
+safety:
+  auth:
+    type: "jwt"
+    secret: "${EDGEAGENT_JWT_SECRET}"
+    issuer: "edgeagent"
+    token_expiry: "1h"
+    stdio_default_role: "admin"
+  roles:
+    - name: viewer
+      level: 0
+    - name: operator
+      level: 1
+    - name: admin
+      level: 2
+  default_role: viewer
+  policies:
+    - tool_pattern: "*"
+      device_pattern: "*"
+      role: "admin"
+      effect: "allow"
+      priority: 100
+    - tool_pattern: "*.read"
+      device_pattern: "*"
+      role: "operator"
+      effect: "allow"
+      priority: 90
+    - tool_pattern: "device.*"
+      device_pattern: "*"
+      role: "operator"
+      effect: "allow"
+      priority: 90
+    - tool_pattern: "events.tail"
+      device_pattern: "*"
+      role: "operator"
+      effect: "allow"
+      priority: 90
+    - tool_pattern: "relay.set"
+      device_pattern: "*"
+      role: "operator"
+      effect: "require_approval"
+      priority: 80
+    - tool_pattern: "*.read"
+      device_pattern: "*"
+      role: "viewer"
+      effect: "allow"
+      priority: 70
+    - tool_pattern: "device.*"
+      device_pattern: "*"
+      role: "viewer"
+      effect: "allow"
+      priority: 70
+    - tool_pattern: "*"
+      device_pattern: "*"
+      role: "*"
+      effect: "deny"
+      priority: 0
+  approval:
+    timeout: 300
+    notify:
+      - type: webhook
+        url: "http://localhost:3000/api/approvals"
+
+audit:
+  path: "./data/audit.db"
+  retention_days: 90
+
+logging:
+  level: info
+  format: json

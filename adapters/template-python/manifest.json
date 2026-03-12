@@ -1,0 +1,24 @@
+{
+  "name": "my-adapter",
+  "version": "0.1.0",
+  "description": "Template Python adapter for EdgeAgent Gateway",
+  "author": "Your Name",
+  "license": "Apache-2.0",
+  "supported_protocols": [],
+  "capabilities": {
+    "tools": [],
+    "resources": [],
+    "events": []
+  },
+  "required_permissions": [],
+  "runtime": {
+    "binary": "python3",
+    "args": ["adapter.py"],
+    "env": {}
+  },
+  "config_schema": {
+    "type": "object",
+    "properties": {},
+    "required": []
+  }
+}

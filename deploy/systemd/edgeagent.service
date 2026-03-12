@@ -1,0 +1,25 @@
+[Unit]
+Description=EdgeAgent Gateway - Secure MCP Runtime for Physical Devices
+After=network.target
+
+[Service]
+Type=simple
+User=edgeagent
+Group=edgeagent
+WorkingDirectory=/opt/edgeagent
+ExecStart=/usr/local/bin/edgeagent --config /etc/edgeagent/edgeagent.yaml
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=65536
+
+# Security hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/edgeagent/data
+
+# Environment
+EnvironmentFile=-/etc/edgeagent/env
+
+[Install]
+WantedBy=multi-user.target
